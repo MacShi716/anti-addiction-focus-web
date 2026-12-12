@@ -25,7 +25,7 @@ var toastTimer=null,toastHide=null;
 function toast(msg){
   var t=$('toast');clearTimeout(toastTimer);clearTimeout(toastHide);
   t.textContent=msg;t.hidden=false;void t.offsetWidth;t.classList.add('show');
-  toastTimer=setTimeout(function(){t.classList.remove('show');toastHide=setTimeout(function(){t.hidden=true;},240);},2200);
+  toastTimer=setTimeout(function(){t.classList.remove('show');t.hidden=true;},2200);
 }
 function fadeIn(el){el.classList.remove('fade-in');void el.offsetWidth;el.classList.add('fade-in');}
 
