@@ -1,37 +1,51 @@
 (function(){
 'use strict';
-var K={theme:'fk.theme',settings:'fk.settings',records:'fk.records',switches:'fk.switches'};
+var K={theme:'fk.theme',settings:'fk.settings',records:'fk.records',switches:'fk.switches',tasks:'fk.tasks'};
 var DEFAULT_TIP='先把这一段做完，想刷的等会儿再说。';
 var DEFAULT_TAGS=['短视频','游戏'];
+var WD=['周日','周一','周二','周三','周四','周五','周六'];
 var $=function(id){return document.getElementById(id);};
 var CIRC=2*Math.PI*52;
+var DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 
 function load(key,fb){try{var v=localStorage.getItem(key);return v==null?fb:JSON.parse(v);}catch(e){return fb;}}
 function save(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){toast('保存失败：浏览器存储不可用');}}
 function pad(n){return (n<10?'0':'')+n;}
-function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function today(){return dkey(new Date());}
 function fmt(sec){sec=Math.max(0,Math.ceil(sec));var m=Math.floor(sec/60),s=sec%60;return pad(m)+':'+pad(s);}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function clampInt(v,lo,hi,d){v=Math.round(Number(v));return v>=lo&&v<=hi?v:d;}
+function isObj(o){return !!o&&typeof o==='object'&&!Array.isArray(o);}
 
-var toastTimer=null;
-function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.hidden=true;},2600);}
+/* ---------- Toast（轻反馈，不挡操作） ---------- */
+var toastTimer=null,toastHide=null;
+function toast(msg){
+  var t=$('toast');clearTimeout(toastTimer);clearTimeout(toastHide);
+  t.textContent=msg;t.hidden=false;void t.offsetWidth;t.classList.add('show');
+  toastTimer=setTimeout(function(){t.classList.remove('show');toastHide=setTimeout(function(){t.hidden=true;},240);},2200);
+}
+function fadeIn(el){el.classList.remove('fade-in');void el.offsetWidth;el.classList.add('fade-in');}
 
 /* ---------- 主题 ---------- */
-function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var b=$('themeToggle');b.setAttribute('aria-checked',t==='dark'?'true':'false');}
+function applyTheme(t){document.documentElement.setAttribute('data-theme',t);$('themeToggle').setAttribute('aria-checked',t==='dark'?'true':'false');}
 applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light');
 $('themeToggle').addEventListener('click',function(){
   var next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
   applyTheme(next);try{localStorage.setItem(K.theme,next);}catch(e){}
 });
 
-/* ---------- 设置（事项/提示语/标签/声音） ---------- */
+/* ---------- 设置 ---------- */
 var settings=load(K.settings,null);
-if(!settings||typeof settings!=='object')settings={};
+if(!isObj(settings))settings={};
 if(typeof settings.task!=='string')settings.task='';
 if(typeof settings.tip!=='string')settings.tip=DEFAULT_TIP;
 if(!Array.isArray(settings.tags))settings.tags=DEFAULT_TAGS.slice();
 if(typeof settings.sound!=='boolean')settings.sound=true;
 if(typeof settings.minutes!=='number'||settings.minutes<1||settings.minutes>180)settings.minutes=25;
+if(settings.mode!=='pomo')settings.mode='normal';
+var pm=isObj(settings.pomo)?settings.pomo:{};
+settings.pomo={focus:clampInt(pm.focus,1,180,25),brk:clampInt(pm.brk,1,60,5),rounds:clampInt(pm.rounds,1,12,4),auto:pm.auto!==false};
 function saveSettings(){save(K.settings,settings);}
 
 $('focusTask').value=settings.task;
@@ -59,10 +73,34 @@ function addTag(){
 $('tagAdd').addEventListener('click',addTag);
 $('tagInput').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addTag();}});
 
-/* ---------- 倒计时 ---------- */
-var T={state:'idle',total:settings.minutes*60,remain:settings.minutes*60,endAt:0,tick:null,switches:0};
+/* ---------- 计时器（普通 / 番茄钟） ---------- */
 var baseTitle='专注小工具';
 var ring=$('ringFg');ring.style.strokeDasharray=String(CIRC);
+var T={state:'idle',total:0,remain:0,endAt:0,tick:null,switches:0};
+var P={phase:'focus',round:1,completed:0,sw0:0};
+var pending=null;
+var dotsKey='';
+function isPomo(){return settings.mode==='pomo';}
+function idleTotal(){return (isPomo()?settings.pomo.focus:settings.minutes)*60;}
+T.total=idleTotal();T.remain=T.total;
+
+function syncCfg(){
+  var pomo=isPomo();
+  $('modeNormal').setAttribute('aria-pressed',pomo?'false':'true');$('modeNormal').classList.toggle('active',!pomo);
+  $('modePomo').setAttribute('aria-pressed',pomo?'true':'false');$('modePomo').classList.toggle('active',pomo);
+  $('normalCfg').hidden=pomo;$('pomoCfg').hidden=!pomo;$('pomoInfo').hidden=!pomo;$('btnSkip').hidden=!pomo;
+  $('customMin').value=settings.minutes;
+  $('pFocus').value=settings.pomo.focus;$('pBreak').value=settings.pomo.brk;$('pRounds').value=settings.pomo.rounds;$('pAuto').checked=settings.pomo.auto;
+  $('tTitle').textContent=pomo?'番茄钟':'倒计时';
+}
+function setMode(m){
+  if(T.state==='running'||T.state==='paused')return;
+  if(settings.mode===m)return;
+  settings.mode=m;saveSettings();syncCfg();fadeIn(m==='pomo'?$('pomoCfg'):$('normalCfg'));resetQuiet();
+  toast(m==='pomo'?'已切到番茄钟':'已切到普通倒计时');
+}
+$('modeNormal').addEventListener('click',function(){setMode('normal');});
+$('modePomo').addEventListener('click',function(){setMode('pomo');});
 
 function setMinutes(m){
   m=Math.round(Number(m));if(!(m>=1&&m<=180)){toast('请输入 1–180 之间的分钟数');$('customMin').value=settings.minutes;return false;}
@@ -71,27 +109,76 @@ function setMinutes(m){
   renderTimer();return true;
 }
 $('presets').addEventListener('click',function(e){var b=e.target.closest('[data-min]');if(b&&!b.disabled)setMinutes(b.getAttribute('data-min'));});
-$('customMin').value=settings.minutes;
 $('customMin').addEventListener('change',function(e){setMinutes(e.target.value);});
 
+function applyPomoIdle(){
+  if(T.state==='idle'||T.state==='done'){P={phase:'focus',round:1,completed:0,sw0:0};T.state='idle';T.total=settings.pomo.focus*60;T.remain=T.total;hideDone();}
+  renderTimer();
+}
+function pomoField(id,key,lo,hi,label){
+  var inp=$(id);var v=Math.round(Number(inp.value));
+  if(!(v>=lo&&v<=hi)){toast(label+'要在 '+lo+'–'+hi+' 之间');inp.value=settings.pomo[key];return false;}
+  settings.pomo[key]=v;inp.value=v;saveSettings();return true;
+}
+$('pFocus').addEventListener('change',function(){if(pomoField('pFocus','focus',1,180,'专注分钟'))applyPomoIdle();});
+$('pBreak').addEventListener('change',function(){if(pomoField('pBreak','brk',1,60,'休息分钟'))applyPomoIdle();});
+$('pRounds').addEventListener('change',function(){if(pomoField('pRounds','rounds',1,12,'目标轮数'))applyPomoIdle();});
+$('pAuto').addEventListener('change',function(e){settings.pomo.auto=e.target.checked;saveSettings();});
+$('pomoPresets').addEventListener('click',function(e){
+  var b=e.target.closest('[data-f]');if(!b||b.disabled)return;
+  settings.pomo.focus=Number(b.getAttribute('data-f'));settings.pomo.brk=Number(b.getAttribute('data-b'));saveSettings();
+  $('pFocus').value=settings.pomo.focus;$('pBreak').value=settings.pomo.brk;applyPomoIdle();
+});
+function readPomoAll(){
+  return pomoField('pFocus','focus',1,180,'专注分钟')&&pomoField('pBreak','brk',1,60,'休息分钟')&&pomoField('pRounds','rounds',1,12,'目标轮数');
+}
+
+function stageText(){
+  if(!isPomo())return '';
+  var n=settings.pomo.rounds;
+  if(T.state==='done')return n+' 轮全部完成';
+  var head='第 '+P.round+'/'+n+' 轮 · ';
+  if(T.state==='idle')return head+'待开始';
+  var ph=P.phase==='break'?'休息中':'专注中';
+  return head+(T.state==='paused'?ph.replace('中','')+'（已暂停）':ph);
+}
+function renderDots(){
+  var n=settings.pomo.rounds;var key=n+':'+P.completed+':'+P.round+':'+T.state;
+  if(key===dotsKey)return;dotsKey=key;
+  var box=$('pomoDots');box.innerHTML='';
+  for(var i=0;i<n;i++){var s=document.createElement('span');s.className='dot'+(i<P.completed?' full':(i===P.round-1&&T.state!=='done'&&T.state!=='idle'&&P.phase==='focus'?' cur':''));box.appendChild(s);}
+}
 function renderTimer(){
+  var pomo=isPomo();
   $('timeLeft').textContent=fmt(T.remain);
   var p=T.total>0?T.remain/T.total:0;ring.style.strokeDashoffset=String(CIRC*(1-p));
-  var labels={idle:'未开始',running:'专注中',paused:'已暂停',done:'完成'};
-  $('timerState').textContent=labels[T.state];
   var running=T.state==='running',paused=T.state==='paused';
+  var brk=pomo&&P.phase==='break'&&(running||paused);
+  var label=T.state==='idle'?'未开始':T.state==='done'?'完成':paused?'已暂停':(brk?'休息中':'专注中');
+  $('timerState').textContent=label;
   $('btnStart').disabled=running||paused;
   $('btnPause').disabled=!(running||paused);
   $('btnPause').textContent=paused?'继续':'暂停';
-  $('btnReset').disabled=T.state==='idle'&&T.remain===T.total;
-  $('customMin').disabled=running||paused;
+  $('btnSkip').disabled=!(pomo&&(running||paused));
+  $('btnReset').disabled=T.state==='idle'&&T.remain===T.total&&P.completed===0;
+  var lock=running||paused;
+  $('customMin').disabled=lock;$('pFocus').disabled=lock;$('pBreak').disabled=lock;$('pRounds').disabled=lock;$('pAuto').disabled=false;
+  $('modeNormal').disabled=lock;$('modePomo').disabled=lock;
   Array.prototype.forEach.call(document.querySelectorAll('#presets .chip'),function(c){
-    c.disabled=running||paused;c.classList.toggle('active',Number(c.getAttribute('data-min'))===settings.minutes);
+    c.disabled=lock;c.classList.toggle('active',Number(c.getAttribute('data-min'))===settings.minutes);
   });
-  document.querySelector('.timer-card').classList.toggle('finished',T.state==='done');
-  if(running)document.title=fmt(T.remain)+' 专注中 · '+baseTitle;
-  else if(paused)document.title='⏸ '+fmt(T.remain)+' · '+baseTitle;
-  else if(T.state==='done')document.title='✓ 时间到 · '+baseTitle;
+  Array.prototype.forEach.call(document.querySelectorAll('#pomoPresets .chip'),function(c){
+    c.disabled=lock;c.classList.toggle('active',Number(c.getAttribute('data-f'))===settings.pomo.focus&&Number(c.getAttribute('data-b'))===settings.pomo.brk);
+  });
+  var card=document.querySelector('.timer-card');
+  card.classList.toggle('finished',T.state==='done');
+  card.classList.toggle('running',running);
+  card.classList.toggle('is-break',brk);
+  if(pomo){$('pomoStage').textContent=stageText();$('pomoCount').textContent='本次已完成 '+P.completed+' 个番茄';renderDots();}
+  var f=fmt(T.remain);
+  if(running)document.title=(brk?'休息中 ':'')+f+(brk?'':' 专注中')+' · '+baseTitle;
+  else if(paused)document.title='⏸ '+f+' · '+baseTitle;
+  else if(T.state==='done')document.title='✓ '+(pomo?'全部完成':'时间到')+' · '+baseTitle;
   else document.title=baseTitle;
   renderBanner();
 }
@@ -100,32 +187,82 @@ function loop(){
   if(T.remain<=0){T.remain=0;finish();return;}
   renderTimer();
 }
-function start(){
-  var m=Number($('customMin').value);if(!setMinutes(m))return;
-  T.total=settings.minutes*60;T.remain=T.total;T.switches=0;$('sessionSwitches').textContent='0';
-  T.endAt=Date.now()+T.remain*1000;T.state='running';hideDone();
+function beginPhase(){
+  T.total=(isPomo()?(P.phase==='focus'?settings.pomo.focus:settings.pomo.brk):settings.minutes)*60;
+  T.remain=T.total;T.endAt=Date.now()+T.remain*1000;T.state='running';P.sw0=T.switches;
   clearInterval(T.tick);T.tick=setInterval(loop,250);renderTimer();
-  unlockAudio();
+}
+function start(){
+  if(isPomo()){if(!readPomoAll())return;}
+  else{if(!setMinutes(Number($('customMin').value)))return;}
+  P={phase:'focus',round:1,completed:0,sw0:0};dotsKey='';
+  T.switches=0;$('sessionSwitches').textContent='0';pending=null;hideDone();
+  beginPhase();unlockAudio();
+  toast(isPomo()?'开始第 1 轮专注 '+settings.pomo.focus+' 分钟':'开始专注 '+settings.minutes+' 分钟');
 }
 function pauseResume(){
-  if(T.state==='running'){T.remain=Math.max(0,(T.endAt-Date.now())/1000);clearInterval(T.tick);T.state='paused';}
-  else if(T.state==='paused'){T.endAt=Date.now()+T.remain*1000;T.state='running';clearInterval(T.tick);T.tick=setInterval(loop,250);}
+  if(T.state==='running'){T.remain=Math.max(0,(T.endAt-Date.now())/1000);clearInterval(T.tick);T.state='paused';toast('已暂停');}
+  else if(T.state==='paused'){T.endAt=Date.now()+T.remain*1000;T.state='running';clearInterval(T.tick);T.tick=setInterval(loop,250);toast('已继续');}
   renderTimer();
 }
-function reset(){clearInterval(T.tick);T.state='idle';T.total=settings.minutes*60;T.remain=T.total;T.switches=0;$('sessionSwitches').textContent='0';hideDone();renderTimer();}
+function resetQuiet(){
+  clearInterval(T.tick);T.state='idle';P={phase:'focus',round:1,completed:0,sw0:0};dotsKey='';
+  T.total=idleTotal();T.remain=T.total;T.switches=0;$('sessionSwitches').textContent='0';pending=null;hideDone();renderTimer();
+}
+function reset(){resetQuiet();toast('已重置');}
 function finish(){
-  clearInterval(T.tick);T.state='done';T.remain=0;renderTimer();
-  $('doneMin').textContent=String(Math.round(T.total/60));$('doneNote').value='';$('doneGoal').checked=true;$('donePanel').hidden=false;
+  if(isPomo()){phaseDone();return;}
+  clearInterval(T.tick);T.state='done';T.remain=0;
+  pending={minutes:Math.round(T.total/60),source:'timer',switches:T.switches,note:''};
+  renderTimer();showDone();
   if(settings.sound)chime();
+}
+function phaseDone(){
+  clearInterval(T.tick);
+  var n=settings.pomo.rounds;
+  if(P.phase==='focus'){
+    P.completed++;
+    var rec={minutes:settings.pomo.focus,source:'pomo',switches:T.switches-P.sw0,note:'番茄 '+P.round+'/'+n};
+    if(settings.sound)chime();
+    if(settings.pomo.auto){addRecord({minutes:rec.minutes,goal:true,note:rec.note,source:'pomo',switches:rec.switches});}
+    else{pending=rec;}
+    if(P.round>=n){T.state='done';T.remain=0;renderTimer();if(!settings.pomo.auto)showDone();toast('全部 '+n+' 轮完成'+(settings.pomo.auto?'，已记入今日':''));return;}
+    P.phase='break';beginPhase();
+    if(!settings.pomo.auto)showDone();
+    toast('完成第 '+P.round+' 个番茄'+(settings.pomo.auto?'，已记入今日':'')+'，休息 '+settings.pomo.brk+' 分钟');
+  }else{
+    P.round++;P.phase='focus';if(settings.sound)chime();beginPhase();
+    toast('休息结束，开始第 '+P.round+'/'+n+' 轮');
+  }
+}
+function skip(){
+  if(!isPomo()||(T.state!=='running'&&T.state!=='paused'))return;
+  clearInterval(T.tick);var n=settings.pomo.rounds;
+  if(P.phase==='focus'){
+    if(P.round>=n){T.state='done';T.remain=0;renderTimer();toast('已跳过，本次结束');return;}
+    P.phase='break';beginPhase();toast('已跳过专注，休息 '+settings.pomo.brk+' 分钟');
+  }else{
+    P.round++;P.phase='focus';beginPhase();toast('已跳过休息，开始第 '+P.round+'/'+n+' 轮');
+  }
+}
+function showDone(){
+  if(!pending)return;
+  $('doneMin').textContent=String(pending.minutes);$('doneNote').value='';$('doneGoal').checked=true;$('donePanel').hidden=false;fadeIn($('donePanel'));
 }
 function hideDone(){$('donePanel').hidden=true;}
 $('btnStart').addEventListener('click',start);
 $('btnPause').addEventListener('click',pauseResume);
+$('btnSkip').addEventListener('click',skip);
 $('btnReset').addEventListener('click',reset);
-$('btnDismiss').addEventListener('click',function(){reset();});
+$('btnDismiss').addEventListener('click',function(){
+  pending=null;hideDone();if(!isPomo())resetQuiet();toast('这段不记');
+});
 $('btnLog').addEventListener('click',function(){
-  addRecord({minutes:Math.round(T.total/60),goal:$('doneGoal').checked,note:$('doneNote').value.trim(),source:'timer',switches:T.switches});
-  toast('已记入今日');reset();
+  if(!pending)return;
+  addRecord({minutes:pending.minutes,goal:$('doneGoal').checked,note:$('doneNote').value.trim()||pending.note||'',source:pending.source,switches:pending.switches});
+  pending=null;hideDone();
+  if(!isPomo())resetQuiet();
+  toast('已记入今日');
 });
 
 /* ---------- 提示音（Web Audio 合成） ---------- */
@@ -145,22 +282,24 @@ function chime(){
 }
 
 /* ---------- 防分心横幅 & 切屏 ---------- */
+function counting(){return T.state==='running'&&(!isPomo()||P.phase==='focus');}
 function renderBanner(){
-  var on=T.state==='running'||T.state==='paused';
+  var on=(T.state==='running'||T.state==='paused')&&(!isPomo()||P.phase==='focus');
   $('focusBanner').hidden=!on;if(!on)return;
   $('bannerTask').textContent=settings.task.trim()||'（未填写）';
   $('bannerTip').textContent=settings.tip.trim();
   $('bannerTags').textContent=settings.tags.length?settings.tags.join('、'):'（无）';
 }
-var switchesByDay=load(K.switches,{});if(!switchesByDay||typeof switchesByDay!=='object'||Array.isArray(switchesByDay))switchesByDay={};
+var switchesByDay=load(K.switches,{});if(!isObj(switchesByDay))switchesByDay={};
 var wasHidden=false;
 document.addEventListener('visibilitychange',function(){
-  if(T.state!=='running')return;
-  if(document.hidden){wasHidden=true;return;}
+  if(document.hidden){if(counting())wasHidden=true;return;}
   if(wasHidden){
-    wasHidden=false;T.switches++;$('sessionSwitches').textContent=String(T.switches);
-    var d=today();switchesByDay[d]=(switchesByDay[d]||0)+1;save(K.switches,switchesByDay);renderStats();
-    if(T.state==='running')loop();
+    wasHidden=false;
+    if(!counting())return;
+    T.switches++;$('sessionSwitches').textContent=String(T.switches);
+    var d=today();switchesByDay[d]=(switchesByDay[d]||0)+1;save(K.switches,switchesByDay);renderAll();
+    loop();
     toast('回来了。本次第 '+T.switches+' 次切出去'+(settings.task.trim()?'，接着「'+settings.task.trim()+'」':''));
   }
 });
@@ -174,10 +313,66 @@ function addRecord(o){
   records.unshift({id:uid(),date:today(),time:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),minutes:Math.max(1,Math.round(o.minutes)),goal:!!o.goal,note:String(o.note||'').slice(0,60),source:o.source,switches:o.switches||0});
   save(K.records,records);renderAll();
 }
+var SRC={timer:'倒计时',pomo:'番茄钟',manual:'手动'};
+
+/* ---------- 今日核心任务 ---------- */
+var tasksByDay=load(K.tasks,{});if(!isObj(tasksByDay))tasksByDay={};
+function validTask(t){return isObj(t)&&typeof t.id==='string'&&typeof t.title==='string'&&t.title.trim().length>0&&t.title.length<=40;}
+Object.keys(tasksByDay).forEach(function(k){
+  if(!DATE_RE.test(k)||!Array.isArray(tasksByDay[k])){delete tasksByDay[k];return;}
+  tasksByDay[k]=tasksByDay[k].filter(validTask).slice(0,3).map(function(t){return {id:t.id,title:t.title.trim(),done:!!t.done};});
+});
+function saveTasks(){save(K.tasks,tasksByDay);}
+function todayTasks(){return tasksByDay[today()]||[];}
+function renderTaskMeta(){
+  var list=todayTasks();var full=list.length>=3;
+  $('taskAdd').disabled=full;
+  $('taskLimit').textContent=full?'已满 3 件。先完成或删除一件，才能再添加。':'今日 '+list.length+'/3';
+  $('taskEmpty').hidden=list.length>0;
+}
+function renderTasks(){
+  var ul=$('taskList');ul.innerHTML='';
+  todayTasks().forEach(function(t){
+    var li=document.createElement('li');li.className='task'+(t.done?' is-done':'');li.setAttribute('data-id',t.id);
+    var lab=document.createElement('label');lab.className='task-main';
+    var cb=document.createElement('input');cb.type='checkbox';cb.checked=t.done;cb.className='task-cb';cb.setAttribute('aria-label','完成：'+t.title);
+    var sp=document.createElement('span');sp.className='task-title';sp.textContent=t.title;
+    lab.appendChild(cb);lab.appendChild(sp);li.appendChild(lab);
+    cb.addEventListener('change',function(){
+      t.done=cb.checked;li.classList.toggle('is-done',t.done);
+      if(t.done){li.classList.remove('pop');void li.offsetWidth;li.classList.add('pop');}
+      saveTasks();renderStats();toast(t.done?'已完成：'+t.title:'已取消完成');
+    });
+    var foc=document.createElement('button');foc.type='button';foc.className='btn small task-focus';foc.textContent='设为当前专注';
+    foc.addEventListener('click',function(){
+      settings.task=t.title;saveSettings();$('focusTask').value=t.title;renderBanner();toast('当前专注：'+t.title);
+    });
+    var del=document.createElement('button');del.type='button';del.className='btn small task-del';del.textContent='删除';
+    del.addEventListener('click',function(){
+      var d=today();tasksByDay[d]=todayTasks().filter(function(x){return x.id!==t.id;});saveTasks();renderTasks();renderStats();toast('已删除任务');
+    });
+    li.appendChild(foc);li.appendChild(del);ul.appendChild(li);
+  });
+  renderTaskMeta();
+}
+function addTask(){
+  var inp=$('taskInput');var v=inp.value.trim();
+  if(todayTasks().length>=3){toast('今天最多 3 件核心任务，先完成或删除一件');return;}
+  if(!v){toast('先写下任务');return;}
+  var d=today();if(!tasksByDay[d])tasksByDay[d]=[];
+  tasksByDay[d].push({id:uid(),title:v.slice(0,40),done:false});inp.value='';
+  saveTasks();renderTasks();renderStats();toast('已添加任务');
+}
+$('taskForm').addEventListener('submit',function(e){e.preventDefault();addTask();});
+$('taskInput').addEventListener('keydown',function(e){if(e.key==='Enter'&&todayTasks().length>=3){e.preventDefault();toast('今天最多 3 件核心任务，先完成或删除一件');}});
+
+/* ---------- 统计 / 历史 / 7 天 ---------- */
 function renderStats(){
   var d=today();var td=records.filter(function(r){return r.date===d;});
   $('statCount').textContent=String(td.length);
   $('statMinutes').textContent=String(td.reduce(function(a,r){return a+r.minutes;},0));
+  $('statPomo').textContent=String(td.filter(function(r){return r.source==='pomo';}).length);
+  var tl=todayTasks();$('statTasks').textContent=tl.filter(function(t){return t.done;}).length+'/'+tl.length;
   $('statSwitches').textContent=String(switchesByDay[d]||0);
   $('statChecked').textContent=td.length?'已打卡':'未打卡';
 }
@@ -189,7 +384,7 @@ function renderHistory(){
     var li=document.createElement('li');li.setAttribute('data-id',r.id);
     var main=document.createElement('div');main.className='h-main';
     var top=document.createElement('div');
-    top.appendChild(document.createTextNode(r.date+' '+(r.time||'')+' · '+r.minutes+' 分钟 · '+(r.source==='timer'?'倒计时':'手动')+' '));
+    top.appendChild(document.createTextNode(r.date+' '+(r.time||'')+' · '+r.minutes+' 分钟 · '+(SRC[r.source]||'手动')+' '));
     var bd=document.createElement('span');bd.className='badge'+(r.goal?'':' no');bd.textContent=r.goal?'无短视频/游戏':'未达成';top.appendChild(bd);
     main.appendChild(top);
     if(r.note){var n=document.createElement('div');n.className='h-note';n.textContent=r.note;main.appendChild(n);}
@@ -199,7 +394,77 @@ function renderHistory(){
     li.appendChild(del);ul.appendChild(li);
   });
 }
-function renderAll(){renderStats();renderHistory();}
+
+var selectedDay=today();
+var NS='http://www.w3.org/2000/svg';
+function svgEl(name,attrs){var e=document.createElementNS(NS,name);Object.keys(attrs||{}).forEach(function(k){e.setAttribute(k,attrs[k]);});return e;}
+function level(m){return m<=0?0:m<30?1:m<90?2:3;}
+function weekData(){
+  var out=[];var now=new Date();now.setHours(12,0,0,0);
+  for(var i=6;i>=0;i--){
+    var d=new Date(now.getTime());d.setDate(d.getDate()-i);var k=dkey(d);
+    var recs=records.filter(function(r){return r.date===k;});
+    out.push({date:k,label:k.slice(5),wd:WD[d.getDay()],minutes:recs.reduce(function(a,r){return a+r.minutes;},0),count:recs.length,recs:recs});
+  }
+  return out;
+}
+var weekCache=[];
+function renderWeek(){
+  weekCache=weekData();
+  if(!weekCache.some(function(d){return d.date===selectedDay;}))selectedDay=today();
+  var svg=$('weekChart');svg.innerHTML='';
+  var max=Math.max(60,Math.max.apply(null,weekCache.map(function(d){return d.minutes;})));
+  svg.appendChild(svgEl('line',{x1:6,x2:344,y1:130,y2:130,class:'axis'}));
+  weekCache.forEach(function(d,i){
+    var cx=25+i*50;var h=d.minutes>0?Math.max(4,Math.round(d.minutes/max*88)):0;
+    var g=svgEl('g',{class:'bar-g','data-date':d.date,tabindex:'0',role:'button','aria-label':d.label+' '+d.wd+' '+d.minutes+' 分钟 '+d.count+' 次专注'});
+    var t=svgEl('title',{});t.textContent=d.label+' '+d.wd+'：'+d.minutes+' 分钟，'+d.count+' 次专注';g.appendChild(t);
+    g.appendChild(svgEl('rect',{x:cx-24,y:0,width:48,height:170,class:'hit'}));
+    g.appendChild(svgEl('rect',{x:cx-15,y:130-(h||2),width:30,height:h||2,rx:4,class:'bar'+(h?'':' zero')}));
+    var v=svgEl('text',{x:cx,y:130-(h||2)-6,'text-anchor':'middle',class:'svg-v'});v.textContent=String(d.minutes);g.appendChild(v);
+    var l=svgEl('text',{x:cx,y:150,'text-anchor':'middle',class:'svg-l'+(d.date===today()?' today':'')});l.textContent=d.label;g.appendChild(l);
+    var w=svgEl('text',{x:cx,y:165,'text-anchor':'middle',class:'svg-w'});w.textContent=d.date===today()?'今天':d.wd;g.appendChild(w);
+    g.addEventListener('click',function(){selectDay(d.date);});
+    g.addEventListener('mouseenter',function(){selectDay(d.date);});
+    g.addEventListener('focus',function(){selectDay(d.date);});
+    g.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();selectDay(d.date);}});
+    svg.appendChild(g);
+  });
+  var row=$('heatRow');row.innerHTML='';
+  weekCache.forEach(function(d){
+    var b=document.createElement('button');b.type='button';b.className='heat h'+level(d.minutes);b.setAttribute('data-date',d.date);
+    b.title=d.label+' '+d.wd+'：'+d.minutes+' 分钟，'+d.count+' 次专注';
+    var a=document.createElement('span');a.className='hd';a.textContent=d.label;
+    var c=document.createElement('span');c.className='hm';c.textContent=d.minutes+' 分';
+    b.appendChild(a);b.appendChild(c);
+    b.addEventListener('click',function(){selectDay(d.date);});
+    b.addEventListener('mouseenter',function(){selectDay(d.date);});
+    row.appendChild(b);
+  });
+  updateSelection();
+}
+function updateSelection(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-date]'),function(e){
+    var on=e.getAttribute('data-date')===selectedDay;e.classList.toggle('sel',on);
+    if(e.tagName==='BUTTON')e.setAttribute('aria-pressed',on?'true':'false');
+  });
+  var d=weekCache.filter(function(x){return x.date===selectedDay;})[0];if(!d)return;
+  var box=$('dayDetail');box.innerHTML='';
+  var h=document.createElement('div');h.className='dd-head';
+  var sw=switchesByDay[d.date]||0;
+  h.textContent=d.label+'（'+(d.date===today()?'今天':d.wd)+'）：共 '+d.minutes+' 分钟 · '+d.count+' 次专注'+(sw?' · 切屏 '+sw+' 次':'');
+  box.appendChild(h);
+  if(!d.recs.length){var e=document.createElement('div');e.className='muted';e.textContent='这天没有记录。';box.appendChild(e);}
+  else{
+    var ul=document.createElement('ul');ul.className='dd-list';
+    d.recs.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}).forEach(function(r){
+      var li=document.createElement('li');li.textContent=(r.time||'')+' · '+r.minutes+' 分钟 · '+(SRC[r.source]||'手动')+' · '+(r.goal?'无短视频/游戏':'未达成')+(r.note?' · '+r.note:'');ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+}
+function selectDay(date){if(selectedDay===date)return;selectedDay=date;updateSelection();}
+function renderAll(){renderStats();renderHistory();renderWeek();}
 
 $('manualForm').addEventListener('submit',function(e){
   e.preventDefault();var m=Math.round(Number($('mMin').value));
@@ -208,23 +473,49 @@ $('manualForm').addEventListener('submit',function(e){
   $('mNote').value='';toast('打卡成功');
 });
 
+/* ---------- 导出 / 导入 / 清空 ---------- */
 $('btnExport').addEventListener('click',function(){
-  var data={app:'focus-kit',version:1,exportedAt:new Date().toISOString(),records:records,switches:switchesByDay};
+  var data={app:'focus-kit',version:2,exportedAt:new Date().toISOString(),records:records,switches:switchesByDay,tasks:tasksByDay};
   var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='专注记录_'+today()+'.json';
   document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},0);
+  toast('已导出 JSON');
 });
+function parseImport(text){
+  var d=JSON.parse(text);var out={records:null,tasks:null,switches:null};
+  if(Array.isArray(d)){out.records=d;}
+  else if(isObj(d)){
+    if(d.app!==undefined&&d.app!=='focus-kit')throw new Error('app');
+    if(d.records!==undefined){if(!Array.isArray(d.records))throw new Error('records');out.records=d.records;}
+    if(d.tasks!==undefined){if(!isObj(d.tasks))throw new Error('tasks');out.tasks=d.tasks;}
+    if(d.switches!==undefined){if(!isObj(d.switches))throw new Error('switches');out.switches=d.switches;}
+    if(out.records===null&&out.tasks===null)throw new Error('empty');
+  }else throw new Error('type');
+  return out;
+}
 $('importFile').addEventListener('change',function(e){
   var f=e.target.files&&e.target.files[0];if(!f)return;
+  if(f.size>2*1024*1024){toast('导入失败：文件太大');e.target.value='';return;}
   var rd=new FileReader();
   rd.onload=function(){
     try{
-      var d=JSON.parse(String(rd.result));var arr=Array.isArray(d)?d:d&&d.records;
-      if(!Array.isArray(arr))throw new Error('bad');
-      var ids={};records.forEach(function(r){ids[r.id]=1;});var added=0;
-      arr.filter(validRec).forEach(function(r){if(!ids[r.id]){records.push(r);ids[r.id]=1;added++;}});
-      if(d&&d.switches&&typeof d.switches==='object'&&!Array.isArray(d.switches)){Object.keys(d.switches).forEach(function(k){var v=Number(d.switches[k]);if(isFinite(v))switchesByDay[k]=Math.max(switchesByDay[k]||0,v);});save(K.switches,switchesByDay);}
-      save(K.records,records);renderAll();toast('导入完成，新增 '+added+' 条');
+      var imp=parseImport(String(rd.result));
+      var ids={};records.forEach(function(r){ids[r.id]=1;});var added=0,tAdded=0;
+      (imp.records||[]).filter(validRec).forEach(function(r){if(!ids[r.id]){records.push(r);ids[r.id]=1;added++;}});
+      if(imp.switches){Object.keys(imp.switches).forEach(function(k){var v=Number(imp.switches[k]);if(DATE_RE.test(k)&&isFinite(v))switchesByDay[k]=Math.max(switchesByDay[k]||0,v);});save(K.switches,switchesByDay);}
+      if(imp.tasks){
+        Object.keys(imp.tasks).forEach(function(k){
+          if(!DATE_RE.test(k)||!Array.isArray(imp.tasks[k]))return;
+          var cur=tasksByDay[k]||[];var tid={};cur.forEach(function(t){tid[t.id]=1;});
+          imp.tasks[k].filter(validTask).forEach(function(t){
+            if(cur.length>=3||tid[t.id])return;
+            cur.push({id:t.id,title:t.title.trim(),done:!!t.done});tid[t.id]=1;tAdded++;
+          });
+          if(cur.length)tasksByDay[k]=cur;
+        });
+        saveTasks();
+      }
+      save(K.records,records);renderAll();renderTasks();toast('导入完成，新增 '+added+' 条记录、'+tAdded+' 个任务');
     }catch(err){toast('导入失败：文件格式不对');}
     e.target.value='';
   };
@@ -232,14 +523,14 @@ $('importFile').addEventListener('change',function(e){
   rd.readAsText(f);
 });
 $('btnClear').addEventListener('click',function(){
-  if(!records.length&&!Object.keys(switchesByDay).length){toast('没有可清空的记录');return;}
-  if(!window.confirm('确定清空全部打卡记录和切屏统计吗？'))return;
+  if(!records.length&&!Object.keys(switchesByDay).length&&!Object.keys(tasksByDay).length){toast('没有可清空的记录');return;}
+  if(!window.confirm('确定清空全部打卡记录、切屏统计和核心任务吗？'))return;
   if(!window.confirm('再确认一次：清空后无法恢复（可先导出 JSON 备份）。'))return;
-  records=[];switchesByDay={};save(K.records,records);save(K.switches,switchesByDay);renderAll();toast('已清空');
+  records=[];switchesByDay={};tasksByDay={};save(K.records,records);save(K.switches,switchesByDay);saveTasks();renderAll();renderTasks();toast('已清空');
 });
 
-/* 跨天刷新统计 */
-var lastDay=today();setInterval(function(){if(today()!==lastDay){lastDay=today();renderStats();}},60000);
+/* 跨天刷新 */
+var lastDay=today();setInterval(function(){if(today()!==lastDay){lastDay=today();selectedDay=today();renderAll();renderTasks();}},60000);
 
-renderTags();renderTimer();renderAll();
+syncCfg();renderTags();renderTimer();renderAll();renderTasks();
 })();

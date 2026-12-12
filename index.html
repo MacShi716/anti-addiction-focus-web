@@ -31,6 +31,10 @@
 <main class="grid">
   <section class="card timer-card" aria-labelledby="tTitle">
     <h2 id="tTitle">倒计时</h2>
+    <div class="seg" role="group" aria-label="计时模式">
+      <button type="button" id="modeNormal" class="seg-btn" data-mode="normal" aria-pressed="true">普通倒计时</button>
+      <button type="button" id="modePomo" class="seg-btn" data-mode="pomo" aria-pressed="false">番茄钟</button>
+    </div>
     <div class="ring-wrap">
       <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle class="ring-bg" cx="60" cy="60" r="52"/>
@@ -41,20 +45,38 @@
         <div id="timerState" class="state">未开始</div>
       </div>
     </div>
-    <div class="presets" id="presets">
-      <button type="button" class="chip" data-min="15">15 分</button>
-      <button type="button" class="chip" data-min="25">25 分</button>
-      <button type="button" class="chip" data-min="45">45 分</button>
-      <button type="button" class="chip" data-min="60">60 分</button>
+    <div id="pomoInfo" class="pomo-info" hidden>
+      <div id="pomoStage" class="pomo-stage">第 1/4 轮 · 待开始</div>
+      <div id="pomoDots" class="dots" aria-hidden="true"></div>
+      <div id="pomoCount" class="muted">本次已完成 0 个番茄</div>
     </div>
-    <label class="row">
-      <span>自定义</span>
-      <input id="customMin" type="number" min="1" max="180" step="1" value="25" inputmode="numeric">
-      <span>分钟（1–180）</span>
-    </label>
+    <div id="normalCfg">
+      <div class="presets" id="presets">
+        <button type="button" class="chip" data-min="15">15 分</button>
+        <button type="button" class="chip" data-min="25">25 分</button>
+        <button type="button" class="chip" data-min="45">45 分</button>
+        <button type="button" class="chip" data-min="60">60 分</button>
+      </div>
+      <label class="row">
+        <span>自定义</span>
+        <input id="customMin" type="number" min="1" max="180" step="1" value="25" inputmode="numeric">
+        <span>分钟（1–180）</span>
+      </label>
+    </div>
+    <div id="pomoCfg" hidden>
+      <div class="presets" id="pomoPresets">
+        <button type="button" class="chip" data-f="25" data-b="5">25 / 5</button>
+        <button type="button" class="chip" data-f="50" data-b="10">50 / 10</button>
+      </div>
+      <label class="row"><span>专注</span><input id="pFocus" type="number" min="1" max="180" step="1" value="25" inputmode="numeric"><span>分钟（1–180）</span></label>
+      <label class="row"><span>休息</span><input id="pBreak" type="number" min="1" max="60" step="1" value="5" inputmode="numeric"><span>分钟（1–60）</span></label>
+      <label class="row"><span>目标</span><input id="pRounds" type="number" min="1" max="12" step="1" value="4" inputmode="numeric"><span>轮（1–12）</span></label>
+      <label class="switch-row"><input id="pAuto" type="checkbox" checked> 专注完成后自动记入今日（可在记录里删）</label>
+    </div>
     <div class="actions">
       <button type="button" id="btnStart" class="btn primary">开始</button>
       <button type="button" id="btnPause" class="btn" disabled>暂停</button>
+      <button type="button" id="btnSkip" class="btn" disabled hidden>跳过</button>
       <button type="button" id="btnReset" class="btn" disabled>重置</button>
     </div>
     <label class="switch-row"><input id="soundToggle" type="checkbox" checked> 结束时提示音</label>
@@ -91,6 +113,8 @@
     <div class="stats">
       <div><b id="statCount">0</b><span>专注次数</span></div>
       <div><b id="statMinutes">0</b><span>累计分钟</span></div>
+      <div><b id="statPomo">0</b><span>完成番茄</span></div>
+      <div><b id="statTasks">0/0</b><span>核心任务完成</span></div>
       <div><b id="statSwitches">0</b><span>切屏次数</span></div>
       <div><b id="statChecked">未打卡</b><span>今日打卡</span></div>
     </div>
@@ -101,6 +125,30 @@
       <input id="mNote" type="text" maxlength="60" placeholder="备注（可不填）">
       <button type="submit" id="mSubmit" class="btn primary">打卡</button>
     </form>
+  </section>
+
+  <section class="card" aria-labelledby="kTitle">
+    <h2 id="kTitle">今日核心任务（最多 3 件）</h2>
+    <form id="taskForm" class="row task-form">
+      <input id="taskInput" type="text" maxlength="40" placeholder="加一件今天最要紧的事" aria-label="新任务">
+      <button type="submit" id="taskAdd" class="btn">添加</button>
+    </form>
+    <p id="taskLimit" class="muted task-limit">今日 0/3</p>
+    <ul id="taskList" class="tasks"></ul>
+    <p id="taskEmpty" class="muted">还没有任务。</p>
+  </section>
+
+  <section class="card span2" aria-labelledby="wTitle">
+    <h2 id="wTitle">最近 7 天</h2>
+    <svg id="weekChart" class="week-chart" viewBox="0 0 350 170" role="img" aria-label="最近 7 天每日专注分钟柱状图"></svg>
+    <div id="heatRow" class="heat-row"></div>
+    <ul class="legend" id="heatLegend">
+      <li><i class="sw h0"></i>0 分钟</li>
+      <li><i class="sw h1"></i>1–29 分钟</li>
+      <li><i class="sw h2"></i>30–89 分钟</li>
+      <li><i class="sw h3"></i>90 分钟以上</li>
+    </ul>
+    <div id="dayDetail" class="day-detail" aria-live="polite"></div>
   </section>
 
   <section class="card wide" aria-labelledby="hTitle">
