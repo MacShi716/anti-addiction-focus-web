@@ -167,6 +167,22 @@
     <div id="dayDetail" class="day-detail" aria-live="polite"></div>
   </section>
 
+  <section class="card wide desk-card" aria-labelledby="dTitle">
+    <div class="card-head">
+      <h2 id="dTitle">3D 专注书桌馆</h2>
+      <div class="scene-ctl desk-ctl" role="group" aria-label="书桌馆操作">
+        <button type="button" class="chip" id="deskReset">重置视角</button>
+        <button type="button" class="chip" id="deskExport">导出成就卡片 PNG</button>
+      </div>
+    </div>
+    <p id="deskSub" class="desk-sub" aria-live="polite">本周 0 分钟 · 完成 0 轮番茄 · 桌面已生长 0 株植物 / 叠 0 本书</p>
+    <div class="scene-wrap desk-wrap">
+      <canvas id="deskCanvas" role="img" aria-label="3D 专注书桌：近 7 天专注越多，台灯越亮、桌上植物和书越多。可拖动 360° 旋转，双击复原。"></canvas>
+      <span id="deskBadge" class="static-badge" hidden>静态画面 · 已减弱动态效果</span>
+    </div>
+    <p class="desk-rule">规则：近 7 天每轮番茄（番茄钟记录）算 1 件藏品，普通专注每满 25 分钟折 1 件；植物和书交替摆上桌，最多摆 16 件，超出只计数。台灯在近 7 天满 30 / 90 / 180 分钟时逐级变亮。</p>
+  </section>
+
   <section class="card wide" aria-labelledby="hTitle">
     <h2 id="hTitle">最近记录</h2>
     <ul id="historyList" class="history"></ul>

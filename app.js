@@ -36,6 +36,7 @@ $('themeToggle').addEventListener('click',function(){
   var next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
   applyTheme(next);try{localStorage.setItem(K.theme,next);}catch(e){}
   if(scene3d)scene3d.setTheme(next);
+  if(desk3d)desk3d.setTheme(next);
 });
 
 /* ---------- 设置 ---------- */
@@ -86,6 +87,7 @@ var T={state:'idle',total:0,remain:0,endAt:0,tick:null,switches:0};
 var P={phase:'focus',round:1,completed:0,sw0:0};
 var pending=null;
 var scene3d=null;
+var desk3d=null;
 var dotsKey='';
 function isPomo(){return settings.mode==='pomo';}
 function idleTotal(){return (isPomo()?settings.pomo.focus:settings.minutes)*60;}
@@ -475,7 +477,7 @@ function updateSelection(){
   }
 }
 function selectDay(date){if(selectedDay===date)return;selectedDay=date;updateSelection();}
-function renderAll(){renderStats();renderHistory();renderWeek();}
+function renderAll(){renderStats();renderHistory();renderWeek();renderDesk();}
 
 $('manualForm').addEventListener('submit',function(e){
   e.preventDefault();var m=Math.round(Number($('mMin').value));
@@ -603,5 +605,47 @@ Array.prototype.forEach.call(document.querySelectorAll('.cam-btn'),function(b){b
 $('camReset').addEventListener('click',function(){if(scene3d)scene3d.resetView();markCam('all');toast('视角已重置');});
 $('focusCanvas').addEventListener('pointerdown',function(){markCam('');});
 
-syncCfg();renderTags();renderTimer();renderAll();renderTasks();syncView();
+/* ---------- 3D 专注书桌馆 ---------- */
+function deskStats(){
+  var keys=[],now=Date.now();for(var i=6;i>=0;i--)keys.push(dkey(new Date(now-i*864e5)));
+  var mins=0,pomo=0,count=0,plain=0;
+  records.forEach(function(r){if(keys.indexOf(r.date)<0)return;var m=Math.max(0,+r.minutes||0);mins+=m;count++;if(r.source==='pomo')pomo++;else plain+=m;});
+  var items=pomo+Math.floor(plain/25);
+  return {keys:keys,minutes:mins,pomo:pomo,count:count,items:items,plants:Math.ceil(items/2),books:Math.floor(items/2),range:keys[0].slice(5)+' ~ '+keys[6].slice(5)};
+}
+function renderDesk(){
+  var d=deskStats();
+  var sub=$('deskSub');if(sub)sub.textContent='本周 '+d.minutes+' 分钟 · 完成 '+d.pomo+' 轮番茄 · 桌面已生长 '+d.plants+' 株植物 / 叠 '+d.books+' 本书'+(d.items>16?'（共 '+d.items+' 件，桌面摆 16 件）':'');
+  if(desk3d)desk3d.setData(d);
+}
+function initDesk(){
+  if(desk3d||!window.Focus3D||!window.Focus3D.createDesk)return;
+  try{desk3d=window.Focus3D.createDesk($('deskCanvas'),{theme:document.documentElement.getAttribute('data-theme'),badge:$('deskBadge'),onReset:function(){toast('书桌视角已重置');}});}catch(e){desk3d=null;}
+  renderDesk();
+}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function exportCard(){
+  if(!desk3d){toast('3D 书桌还没准备好');return;}
+  var d=deskStats(),dark=document.documentElement.getAttribute('data-theme')==='dark';
+  var C=dark?{bg:'#171b23',panel:'#232936',line:'#39414f',text:'#eef1f5',muted:'#b9c0cc',accent:'#7cc4ad'}:{bg:'#f6f3ec',panel:'#ffffff',line:'#ddd6c8',text:'#1f2328',muted:'#595d66',accent:'#2f5f53'};
+  var W=1200,H=750,c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');
+  var F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif';
+  g.fillStyle=C.bg;g.fillRect(0,0,W,H);
+  g.fillStyle=C.text;g.font='700 40px '+F;g.textBaseline='middle';g.fillText('专注书桌馆 · 本周成就',48,56);
+  g.fillStyle=C.muted;g.font='500 26px '+F;g.textAlign='right';g.fillText(d.range,W-48,58);g.textAlign='left';
+  var img=desk3d.snapshot(1104,480);
+  g.save();rr(g,48,104,1104,480,22);g.clip();g.drawImage(img,48,104,1104,480);g.restore();
+  g.strokeStyle=C.line;g.lineWidth=3;rr(g,48,104,1104,480,22);g.stroke();
+  var cells=[['本周专注',d.minutes+' 分钟'],['完成番茄',d.pomo+' 轮'],['专注次数',d.count+' 次'],['桌面藏品',d.plants+' 株植物 · '+d.books+' 本书']];
+  var cw=(1104-3*16)/4;
+  cells.forEach(function(k,i){var x=48+i*(cw+16),y=604;g.fillStyle=C.panel;rr(g,x,y,cw,110,16);g.fill();g.strokeStyle=C.line;g.lineWidth=2;g.stroke();
+    g.fillStyle=C.muted;g.font='500 22px '+F;g.fillText(k[0],x+22,y+32);g.fillStyle=i===3?C.text:C.accent;g.font=(i===3?'700 26px ':'700 34px ')+F;g.fillText(k[1],x+22,y+76,cw-40);});
+  var name='focus-desk-'+today()+'.png';
+  var done=function(url,rev){var a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();if(rev)setTimeout(function(){URL.revokeObjectURL(url);},4000);toast('已导出高清成就卡片 PNG');};
+  if(c.toBlob)c.toBlob(function(b){if(b)done(URL.createObjectURL(b),true);else done(c.toDataURL('image/png'),false);},'image/png');else done(c.toDataURL('image/png'),false);
+}
+$('deskReset').addEventListener('click',function(){if(desk3d)desk3d.resetView();toast('书桌视角已重置');});
+$('deskExport').addEventListener('click',exportCard);
+
+syncCfg();renderTags();renderTimer();renderAll();renderTasks();syncView();initDesk();
 })();

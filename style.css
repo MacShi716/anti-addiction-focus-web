@@ -236,3 +236,12 @@ textarea,input[type=text]{max-width:100%}
 @keyframes scenepulse{0%,100%{box-shadow:0 0 0 0 rgba(63,125,110,0)}50%{box-shadow:0 0 0 4px rgba(63,125,110,.16)}}
 @media (max-width:600px){.scene-wrap{height:240px}}
 @media (prefers-reduced-motion:reduce){.timer-card.view-3d.running .scene-wrap{animation:none!important}}
+
+/* v3.1：3D 专注书桌馆 */
+.desk-card .card-head{margin-bottom:4px}
+.desk-ctl{margin:0}
+.desk-ctl .chip{min-height:36px;min-width:44px}
+.desk-sub{margin:0 0 8px;font-size:14px;color:var(--text);font-weight:600}
+.desk-wrap{height:270px}
+.desk-rule{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+@media (max-width:600px){.desk-wrap{height:236px}.desk-card .card-head{flex-direction:column;align-items:flex-start}}
