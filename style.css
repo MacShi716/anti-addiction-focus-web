@@ -208,4 +208,7 @@ textarea,input[type=text]{max-width:100%}
 .grid>.card{min-width:0}
 .tags li{max-width:100%;min-width:0;overflow-wrap:anywhere;word-break:break-word}
 .card h2,.history li,.banner,.banner-tags{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.week-chart .bar-g{cursor:pointer}
+.week-chart .bar-g:hover .hit{stroke:var(--accent);stroke-width:1.5}
+.week-chart .bar-g:focus-visible{outline:none}
 @media (prefers-reduced-motion:reduce){.btn:active:not(:disabled),.tags button:active{transform:none}}
