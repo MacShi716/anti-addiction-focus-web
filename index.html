@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专注小工具</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script>
+(function(){try{var t=localStorage.getItem('fk.theme');if(!t){t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+</head>
+<body>
+<header class="topbar">
+  <h1>专注小工具</h1>
+  <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="切换昼夜模式" title="切换昼夜模式">
+    <span class="knob">
+      <svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="19.1" y2="19.1"/><line x1="4.9" y1="19.1" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="19.1" y2="4.9"/></g></svg>
+      <svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    </span>
+  </button>
+</header>
+
+<div id="focusBanner" class="banner" hidden>
+  <div class="banner-task">正在专注：<strong id="bannerTask"></strong></div>
+  <div class="banner-tip" id="bannerTip"></div>
+  <div class="banner-tags">留意：<span id="bannerTags"></span></div>
+  <div class="banner-switch">本次切屏 <strong id="sessionSwitches">0</strong> 次</div>
+</div>
+
+<main class="grid">
+  <section class="card timer-card" aria-labelledby="tTitle">
+    <h2 id="tTitle">倒计时</h2>
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="ring-bg" cx="60" cy="60" r="52"/>
+        <circle id="ringFg" class="ring-fg" cx="60" cy="60" r="52"/>
+      </svg>
+      <div class="ring-text">
+        <div id="timeLeft" class="time">25:00</div>
+        <div id="timerState" class="state">未开始</div>
+      </div>
+    </div>
+    <div class="presets" id="presets">
+      <button type="button" class="chip" data-min="15">15 分</button>
+      <button type="button" class="chip" data-min="25">25 分</button>
+      <button type="button" class="chip" data-min="45">45 分</button>
+      <button type="button" class="chip" data-min="60">60 分</button>
+    </div>
+    <label class="row">
+      <span>自定义</span>
+      <input id="customMin" type="number" min="1" max="180" step="1" value="25" inputmode="numeric">
+      <span>分钟（1–180）</span>
+    </label>
+    <div class="actions">
+      <button type="button" id="btnStart" class="btn primary">开始</button>
+      <button type="button" id="btnPause" class="btn" disabled>暂停</button>
+      <button type="button" id="btnReset" class="btn" disabled>重置</button>
+    </div>
+    <label class="switch-row"><input id="soundToggle" type="checkbox" checked> 结束时提示音</label>
+    <div id="donePanel" class="done" hidden>
+      <p>时间到了，这一段 <strong id="doneMin">0</strong> 分钟结束。</p>
+      <label class="switch-row"><input id="doneGoal" type="checkbox" checked> 这段没刷短视频、没玩游戏</label>
+      <input id="doneNote" type="text" maxlength="60" placeholder="备注（可不填）">
+      <div class="actions">
+        <button type="button" id="btnLog" class="btn primary">记入今日</button>
+        <button type="button" id="btnDismiss" class="btn">不记</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="fTitle">
+    <h2 id="fTitle">防分心</h2>
+    <label class="field"><span>当前专注事项</span>
+      <input id="focusTask" type="text" maxlength="40" placeholder="比如：写期末报告">
+    </label>
+    <label class="field"><span>提示语</span>
+      <textarea id="focusTip" rows="2" maxlength="80"></textarea>
+    </label>
+    <div class="field"><span>容易分心的应用 / 诱因</span>
+      <ul id="tagList" class="tags"></ul>
+      <div class="row">
+        <input id="tagInput" type="text" maxlength="16" placeholder="加一个，比如：B站">
+        <button type="button" id="tagAdd" class="btn">添加</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sTitle">
+    <h2 id="sTitle">今日</h2>
+    <div class="stats">
+      <div><b id="statCount">0</b><span>专注次数</span></div>
+      <div><b id="statMinutes">0</b><span>累计分钟</span></div>
+      <div><b id="statSwitches">0</b><span>切屏次数</span></div>
+      <div><b id="statChecked">未打卡</b><span>今日打卡</span></div>
+    </div>
+    <h3>手动打卡</h3>
+    <form id="manualForm" class="manual">
+      <label class="row"><span>专注</span><input id="mMin" type="number" min="1" max="720" step="1" value="30" required><span>分钟</span></label>
+      <label class="switch-row"><input id="mGoal" type="checkbox" checked> 今天做到无短视频 / 无游戏</label>
+      <input id="mNote" type="text" maxlength="60" placeholder="备注（可不填）">
+      <button type="submit" id="mSubmit" class="btn primary">打卡</button>
+    </form>
+  </section>
+
+  <section class="card wide" aria-labelledby="hTitle">
+    <h2 id="hTitle">最近记录</h2>
+    <ul id="historyList" class="history"></ul>
+    <p id="historyEmpty" class="muted">还没有记录。</p>
+    <div class="actions wrap">
+      <button type="button" id="btnExport" class="btn">导出 JSON</button>
+      <label class="btn file-btn">导入 JSON<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+      <button type="button" id="btnClear" class="btn danger">清空全部</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="foot">纯本地运行，数据仅保存在当前浏览器 localStorage，不上传。</footer>
+<script src="app.js"></script>
+</body>
+</html>
