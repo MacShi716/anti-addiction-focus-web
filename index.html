@@ -30,10 +30,26 @@
 
 <main class="grid">
   <section class="card timer-card" aria-labelledby="tTitle">
-    <h2 id="tTitle">倒计时</h2>
+    <div class="card-head">
+      <h2 id="tTitle">倒计时</h2>
+      <div class="seg view-seg" role="group" aria-label="视图">
+        <button type="button" id="view3d" class="seg-btn" data-view="3d" aria-pressed="true">3D 专注景物</button>
+        <button type="button" id="viewRing" class="seg-btn" data-view="ring" aria-pressed="false">纯环视图</button>
+      </div>
+    </div>
     <div class="seg" role="group" aria-label="计时模式">
       <button type="button" id="modeNormal" class="seg-btn" data-mode="normal" aria-pressed="true">普通倒计时</button>
       <button type="button" id="modePomo" class="seg-btn" data-mode="pomo" aria-pressed="false">番茄钟</button>
+    </div>
+    <div id="scene3d" class="scene-wrap">
+      <canvas id="focusCanvas" role="img" aria-label="3D 专注景物：沙漏随剩余时间流沙，盆栽随专注进度生长。可拖动旋转，双击复原。"></canvas>
+      <span id="staticBadge" class="static-badge" hidden>静态画面 · 已减弱动态效果</span>
+    </div>
+    <div id="sceneCtl" class="scene-ctl" role="group" aria-label="3D 视角">
+      <button type="button" class="chip cam-btn active" data-cam="all" aria-pressed="true">全景</button>
+      <button type="button" class="chip cam-btn" data-cam="glass" aria-pressed="false">沙漏</button>
+      <button type="button" class="chip cam-btn" data-cam="plant" aria-pressed="false">盆栽</button>
+      <button type="button" class="chip" id="camReset">重置视角</button>
     </div>
     <div class="ring-wrap">
       <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -166,6 +182,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <footer class="foot">纯本地运行，数据仅保存在当前浏览器 localStorage，不上传。</footer>
+<script src="focus3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

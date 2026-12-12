@@ -35,6 +35,7 @@ applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'
 $('themeToggle').addEventListener('click',function(){
   var next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
   applyTheme(next);try{localStorage.setItem(K.theme,next);}catch(e){}
+  if(scene3d)scene3d.setTheme(next);
 });
 
 /* ---------- 设置 ---------- */
@@ -47,6 +48,7 @@ settings.tags=settings.tags.filter(function(t){return typeof t==='string'&&t.tri
 if(typeof settings.sound!=='boolean')settings.sound=true;
 if(typeof settings.minutes!=='number'||settings.minutes<1||settings.minutes>180)settings.minutes=25;
 if(settings.mode!=='pomo')settings.mode='normal';
+if(settings.view!=='ring')settings.view='3d';
 var pm=isObj(settings.pomo)?settings.pomo:{};
 settings.pomo={focus:clampInt(pm.focus,1,180,25),brk:clampInt(pm.brk,1,60,5),rounds:clampInt(pm.rounds,1,12,4),auto:pm.auto!==false};
 function saveSettings(){save(K.settings,settings);}
@@ -83,6 +85,7 @@ var ring=$('ringFg');ring.style.strokeDasharray=String(CIRC);
 var T={state:'idle',total:0,remain:0,endAt:0,tick:null,switches:0};
 var P={phase:'focus',round:1,completed:0,sw0:0};
 var pending=null;
+var scene3d=null;
 var dotsKey='';
 function isPomo(){return settings.mode==='pomo';}
 function idleTotal(){return (isPomo()?settings.pomo.focus:settings.minutes)*60;}
@@ -185,6 +188,7 @@ function renderTimer(){
   else if(T.state==='done')document.title='✓ '+(pomo?'全部完成':'时间到')+' · '+baseTitle;
   else document.title=baseTitle;
   renderBanner();
+  push3d();
 }
 function loop(){
   T.remain=(T.endAt-Date.now())/1000;
@@ -226,6 +230,7 @@ function phaseDone(){
   var n=settings.pomo.rounds;
   if(P.phase==='focus'){
     P.completed++;
+    if(scene3d)scene3d.bloom();
     var rec={minutes:settings.pomo.focus,source:'pomo',switches:T.switches-P.sw0,note:'番茄 '+P.round+'/'+n};
     if(settings.sound)chime();
     if(settings.pomo.auto){addRecord({minutes:rec.minutes,goal:true,note:rec.note,source:'pomo',switches:rec.switches});}
@@ -482,20 +487,21 @@ $('manualForm').addEventListener('submit',function(e){
 
 /* ---------- 导出 / 导入 / 清空 ---------- */
 $('btnExport').addEventListener('click',function(){
-  var data={app:'focus-kit',version:2,exportedAt:new Date().toISOString(),records:records,switches:switchesByDay,tasks:tasksByDay};
+  var data={app:'focus-kit',version:3,prefs:{view:settings.view},exportedAt:new Date().toISOString(),records:records,switches:switchesByDay,tasks:tasksByDay};
   var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='专注记录_'+today()+'.json';
   document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},0);
   toast('已导出 JSON');
 });
 function parseImport(text){
-  var d=JSON.parse(text);var out={records:null,tasks:null,switches:null};
+  var d=JSON.parse(text);var out={records:null,tasks:null,switches:null,prefs:null};
   if(Array.isArray(d)){out.records=d;}
   else if(isObj(d)){
     if(d.app!==undefined&&d.app!=='focus-kit')throw new Error('app');
     if(d.records!==undefined){if(!Array.isArray(d.records))throw new Error('records');out.records=d.records;}
     if(d.tasks!==undefined){if(!isObj(d.tasks))throw new Error('tasks');out.tasks=d.tasks;}
     if(d.switches!==undefined){if(!isObj(d.switches))throw new Error('switches');out.switches=d.switches;}
+    if(isObj(d.prefs))out.prefs=d.prefs;
     if(out.records===null&&out.tasks===null)throw new Error('empty');
   }else throw new Error('type');
   return out;
@@ -522,6 +528,7 @@ $('importFile').addEventListener('change',function(e){
         });
         saveTasks();
       }
+      if(imp.prefs&&(imp.prefs.view==='3d'||imp.prefs.view==='ring')&&imp.prefs.view!==settings.view){settings.view=imp.prefs.view;saveSettings();syncView();}
       save(K.records,records);renderAll();renderTasks();toast('导入完成，新增 '+added+' 条记录、'+tAdded+' 个任务');
     }catch(err){toast('导入失败：文件格式不对');}
     e.target.value='';
@@ -566,5 +573,35 @@ $('mMin').addEventListener('change',function(){
 /* 跨天刷新 */
 var lastDay=today();setInterval(function(){if(today()!==lastDay){lastDay=today();selectedDay=today();renderAll();renderTasks();}},60000);
 
-syncCfg();renderTags();renderTimer();renderAll();renderTasks();
+/* ---------- 3D 专注景物 ---------- */
+function ensureScene(){
+  if(scene3d||!window.Focus3D)return;
+  try{scene3d=window.Focus3D.create($('focusCanvas'),{theme:document.documentElement.getAttribute('data-theme'),badge:$('staticBadge'),onReset:function(){markCam('all');}});}catch(e){scene3d=null;}
+}
+function markCam(name){Array.prototype.forEach.call(document.querySelectorAll('.cam-btn'),function(b){var on=b.getAttribute('data-cam')===name;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false');});}
+function syncView(){
+  var v3=settings.view==='3d';
+  var card=document.querySelector('.timer-card');card.classList.toggle('view-3d',v3);card.classList.toggle('view-ring',!v3);
+  $('view3d').classList.toggle('active',v3);$('view3d').setAttribute('aria-pressed',v3?'true':'false');
+  $('viewRing').classList.toggle('active',!v3);$('viewRing').setAttribute('aria-pressed',v3?'false':'true');
+  $('scene3d').hidden=!v3;$('sceneCtl').hidden=!v3;
+  if(v3)ensureScene();
+  if(scene3d){scene3d.setActive(v3);push3d();}
+}
+function setView(v){if(settings.view===v)return;settings.view=v;saveSettings();syncView();fadeIn(v==='3d'?$('scene3d'):document.querySelector('.ring-wrap'));toast(v==='3d'?'已切到 3D 专注景物':'已切到纯环视图');}
+function push3d(){
+  if(!scene3d)return;
+  var pomo=isPomo(),act=T.state==='running'||T.state==='paused';
+  var p=T.state==='idle'?0:T.state==='done'?1:(T.total>0?1-T.remain/T.total:0);
+  var brk=pomo&&P.phase==='break'&&act;
+  var g=T.state==='idle'?0:T.state==='done'?1:(brk?1:p);
+  scene3d.update({progress:p,growth:g,phase:T.state==='done'?'done':act?(brk?'break':'focus'):'idle',running:T.state==='running',active:act});
+}
+$('view3d').addEventListener('click',function(){setView('3d');});
+$('viewRing').addEventListener('click',function(){setView('ring');});
+Array.prototype.forEach.call(document.querySelectorAll('.cam-btn'),function(b){b.addEventListener('click',function(){var n=b.getAttribute('data-cam');if(scene3d)scene3d.focusView(n);markCam(n);});});
+$('camReset').addEventListener('click',function(){if(scene3d)scene3d.resetView();markCam('all');toast('视角已重置');});
+$('focusCanvas').addEventListener('pointerdown',function(){markCam('');});
+
+syncCfg();renderTags();renderTimer();renderAll();renderTasks();syncView();
 })();

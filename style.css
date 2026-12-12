@@ -212,3 +212,27 @@ textarea,input[type=text]{max-width:100%}
 .week-chart .bar-g:hover .hit{stroke:var(--accent);stroke-width:1.5}
 .week-chart .bar-g:focus-visible{outline:none}
 @media (prefers-reduced-motion:reduce){.btn:active:not(:disabled),.tags button:active{transform:none}}
+
+/* v3：3D 专注景物 */
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.card-head h2{margin:0}
+.view-seg{margin:0;max-width:none;flex:0 1 auto}
+.view-seg .seg-btn{white-space:nowrap;min-height:32px;padding:5px 10px}
+.timer-card>.seg{min-height:0}
+.timer-card>.seg .seg-btn{min-height:32px}
+.scene-wrap{position:relative;height:260px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--bg);margin:0 0 8px}
+.scene-wrap canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+.scene-wrap canvas:active{cursor:grabbing}
+.static-badge{position:absolute;left:8px;top:8px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12px;line-height:1.5;pointer-events:none}
+.scene-ctl{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:4px}
+.scene-ctl .chip{min-height:32px;min-width:44px}
+.scene-ctl .chip:hover{border-color:var(--accent)}
+.scene-ctl .chip:focus-visible,.seg-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.timer-card.view-3d .ring{display:none}
+.timer-card.view-3d .ring-wrap{width:auto;height:auto;margin:2px auto 8px;border-radius:0;animation:none!important;box-shadow:none}
+.timer-card.view-3d .ring-text{position:static}
+.timer-card.view-3d .time{font-size:34px}
+.timer-card.view-3d.running .scene-wrap{animation:scenepulse 2.4s ease-in-out infinite}
+@keyframes scenepulse{0%,100%{box-shadow:0 0 0 0 rgba(63,125,110,0)}50%{box-shadow:0 0 0 4px rgba(63,125,110,.16)}}
+@media (max-width:600px){.scene-wrap{height:240px}}
+@media (prefers-reduced-motion:reduce){.timer-card.view-3d.running .scene-wrap{animation:none!important}}
