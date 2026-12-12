@@ -83,7 +83,7 @@
     <div id="donePanel" class="done" hidden>
       <p>时间到了，这一段 <strong id="doneMin">0</strong> 分钟结束。</p>
       <label class="switch-row"><input id="doneGoal" type="checkbox" checked> 这段没刷短视频、没玩游戏</label>
-      <input id="doneNote" type="text" maxlength="60" placeholder="备注（可不填）">
+      <input id="doneNote" type="text" maxlength="120" placeholder="备注（可不填）">
       <div class="actions">
         <button type="button" id="btnLog" class="btn primary">记入今日</button>
         <button type="button" id="btnDismiss" class="btn">不记</button>
@@ -94,15 +94,15 @@
   <section class="card" aria-labelledby="fTitle">
     <h2 id="fTitle">防分心</h2>
     <label class="field"><span>当前专注事项</span>
-      <input id="focusTask" type="text" maxlength="40" placeholder="比如：写期末报告">
+      <input id="focusTask" type="text" maxlength="60" placeholder="比如：写期末报告">
     </label>
     <label class="field"><span>提示语</span>
-      <textarea id="focusTip" rows="2" maxlength="80"></textarea>
+      <textarea id="focusTip" rows="2" maxlength="120"></textarea>
     </label>
     <div class="field"><span>容易分心的应用 / 诱因</span>
       <ul id="tagList" class="tags"></ul>
       <div class="row">
-        <input id="tagInput" type="text" maxlength="16" placeholder="加一个，比如：B站">
+        <input id="tagInput" type="text" maxlength="24" placeholder="加一个，比如：B站">
         <button type="button" id="tagAdd" class="btn">添加</button>
       </div>
     </div>
@@ -119,10 +119,10 @@
       <div><b id="statChecked">未打卡</b><span>今日打卡</span></div>
     </div>
     <h3>手动打卡</h3>
-    <form id="manualForm" class="manual">
-      <label class="row"><span>专注</span><input id="mMin" type="number" min="1" max="720" step="1" value="30" required><span>分钟</span></label>
+    <form id="manualForm" class="manual" novalidate>
+      <label class="row"><span>专注</span><input id="mMin" type="number" min="1" max="600" step="1" value="30" required inputmode="numeric"><span>分钟（1–600）</span></label>
       <label class="switch-row"><input id="mGoal" type="checkbox" checked> 今天做到无短视频 / 无游戏</label>
-      <input id="mNote" type="text" maxlength="60" placeholder="备注（可不填）">
+      <input id="mNote" type="text" maxlength="120" placeholder="备注（可不填）">
       <button type="submit" id="mSubmit" class="btn primary">打卡</button>
     </form>
   </section>
@@ -130,7 +130,7 @@
   <section class="card" aria-labelledby="kTitle">
     <h2 id="kTitle">今日核心任务（最多 3 件）</h2>
     <form id="taskForm" class="row task-form">
-      <input id="taskInput" type="text" maxlength="40" placeholder="加一件今天最要紧的事" aria-label="新任务">
+      <input id="taskInput" type="text" maxlength="60" placeholder="加一件今天最要紧的事" aria-label="新任务">
       <button type="submit" id="taskAdd" class="btn">添加</button>
     </form>
     <p id="taskLimit" class="muted task-limit">今日 0/3</p>
