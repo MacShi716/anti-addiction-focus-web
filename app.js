@@ -84,6 +84,7 @@ $('tagInput').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preve
 var baseTitle='专注小工具';
 var ring=$('ringFg');ring.style.strokeDasharray=String(CIRC);
 var T={state:'idle',total:0,remain:0,endAt:0,tick:null,switches:0};
+var ui={exited:false,wantFocusMode:false,confirmCb:null};
 var P={phase:'focus',round:1,completed:0,sw0:0};
 var pending=null;
 var scene3d=null;
@@ -170,6 +171,7 @@ function renderTimer(){
   $('btnPause').textContent=paused?'继续':'暂停';
   $('btnSkip').disabled=!(pomo&&(running||paused));
   $('btnReset').disabled=T.state==='idle'&&T.remain===T.total&&P.completed===0;
+  $('btnFocusMode').disabled=!canFocusMode();
   var lock=running||paused;
   $('customMin').disabled=lock;$('pFocus').disabled=lock;$('pBreak').disabled=lock;$('pRounds').disabled=lock;$('pAuto').disabled=false;
   $('modeNormal').disabled=lock;$('modePomo').disabled=lock;
@@ -190,6 +192,7 @@ function renderTimer(){
   else if(T.state==='done')document.title='✓ '+(pomo?'全部完成':'时间到')+' · '+baseTitle;
   else document.title=baseTitle;
   renderBanner();
+  syncFocusMode();
   push3d();
 }
 function loop(){
@@ -208,6 +211,7 @@ function start(){
   P={phase:'focus',round:1,completed:0,sw0:0};dotsKey='';
   T.switches=0;$('sessionSwitches').textContent='0';pending=null;hideDone();
   beginPhase();unlockAudio();
+  ui.wantFocusMode=true;syncFocusMode();
   toast(isPomo()?'开始第 1 轮专注 '+settings.pomo.focus+' 分钟':'开始专注 '+settings.minutes+' 分钟');
 }
 function pauseResume(){
@@ -217,12 +221,12 @@ function pauseResume(){
 }
 function resetQuiet(){
   clearInterval(T.tick);T.state='idle';P={phase:'focus',round:1,completed:0,sw0:0};dotsKey='';
-  T.total=idleTotal();T.remain=T.total;T.switches=0;$('sessionSwitches').textContent='0';pending=null;hideDone();renderTimer();
+  T.total=idleTotal();T.remain=T.total;T.switches=0;$('sessionSwitches').textContent='0';pending=null;hideDone();ui.wantFocusMode=false;renderTimer();
 }
 function reset(){resetQuiet();toast('已重置');}
 function finish(){
   if(isPomo()){phaseDone();return;}
-  clearInterval(T.tick);T.state='done';T.remain=0;
+  clearInterval(T.tick);T.state='done';T.remain=0;ui.wantFocusMode=false;
   pending={minutes:Math.round(T.total/60),source:'timer',switches:T.switches,note:''};
   renderTimer();showDone();
   if(settings.sound)chime();
@@ -237,7 +241,7 @@ function phaseDone(){
     if(settings.sound)chime();
     if(settings.pomo.auto){addRecord({minutes:rec.minutes,goal:true,note:rec.note,source:'pomo',switches:rec.switches});}
     else{pending=rec;}
-    if(P.round>=n){T.state='done';T.remain=0;renderTimer();if(!settings.pomo.auto)showDone();toast('全部 '+n+' 轮完成'+(settings.pomo.auto?'，已记入今日':''));return;}
+    if(P.round>=n){T.state='done';T.remain=0;ui.wantFocusMode=false;renderTimer();if(!settings.pomo.auto)showDone();toast('全部 '+n+' 轮完成'+(settings.pomo.auto?'，已记入今日':''));return;}
     P.phase='break';beginPhase();
     if(!settings.pomo.auto)showDone();
     toast('完成第 '+P.round+' 个番茄'+(settings.pomo.auto?'，已记入今日':'')+'，休息 '+settings.pomo.brk+' 分钟');
@@ -250,7 +254,7 @@ function skip(){
   if(!isPomo()||(T.state!=='running'&&T.state!=='paused'))return;
   clearInterval(T.tick);var n=settings.pomo.rounds;
   if(P.phase==='focus'){
-    if(P.round>=n){T.state='done';T.remain=0;renderTimer();toast('已跳过，本次结束');return;}
+    if(P.round>=n){T.state='done';T.remain=0;ui.wantFocusMode=false;renderTimer();toast('已跳过，本次结束');return;}
     P.phase='break';beginPhase();toast('已跳过专注，休息 '+settings.pomo.brk+' 分钟');
   }else{
     P.round++;P.phase='focus';beginPhase();toast('已跳过休息，开始第 '+P.round+'/'+n+' 轮');
@@ -258,16 +262,20 @@ function skip(){
 }
 function showDone(){
   if(!pending)return;
-  $('doneMin').textContent=String(pending.minutes);$('doneNote').value='';$('doneGoal').checked=true;$('donePanel').hidden=false;fadeIn($('donePanel'));
+  $('doneMin').textContent=String(pending.minutes);$('doneNote').value='';$('doneGoal').checked=true;$('donePanel').hidden=false;fadeIn($('donePanel').querySelector('.modal-card'));
+  if(typeof syncFocusMode==='function')syncFocusMode();
+  $('btnDoneExit').focus();
 }
-function hideDone(){$('donePanel').hidden=true;}
+function hideDone(){$('donePanel').hidden=true;if(typeof syncFocusMode==='function')syncFocusMode();}
+function dismissDone(msg){
+  pending=null;hideDone();if(!isPomo())resetQuiet();toast(msg);
+}
 $('btnStart').addEventListener('click',start);
 $('btnPause').addEventListener('click',pauseResume);
 $('btnSkip').addEventListener('click',skip);
 $('btnReset').addEventListener('click',reset);
-$('btnDismiss').addEventListener('click',function(){
-  pending=null;hideDone();if(!isPomo())resetQuiet();toast('这段不记');
-});
+$('btnDismiss').addEventListener('click',function(){dismissDone('这段不记');});
+$('btnDoneExit').addEventListener('click',function(){dismissDone('已退出记录弹窗，这段未记入');});
 $('btnLog').addEventListener('click',function(){
   if(!pending)return;
   addRecord({minutes:pending.minutes,goal:$('doneGoal').checked,note:$('doneNote').value.trim()||pending.note||'',source:pending.source,switches:pending.switches});
@@ -295,7 +303,7 @@ function chime(){
 /* ---------- 防分心横幅 & 切屏 ---------- */
 function counting(){return T.state==='running'&&(!isPomo()||P.phase==='focus');}
 function renderBanner(){
-  var on=(T.state==='running'||T.state==='paused')&&(!isPomo()||P.phase==='focus');
+  var on=(T.state==='running'||T.state==='paused')&&(!isPomo()||P.phase==='focus')&&!ui.exited;
   $('focusBanner').hidden=!on;if(!on)return;
   $('bannerTask').textContent=settings.task.trim()||'（未填写）';
   $('bannerTip').textContent=settings.tip.trim();
@@ -540,9 +548,11 @@ $('importFile').addEventListener('change',function(e){
 });
 $('btnClear').addEventListener('click',function(){
   if(!records.length&&!Object.keys(switchesByDay).length&&!Object.keys(tasksByDay).length){toast('没有可清空的记录');return;}
-  if(!window.confirm('确定清空全部打卡记录、切屏统计和核心任务吗？'))return;
-  if(!window.confirm('再确认一次：清空后无法恢复（可先导出 JSON 备份）。'))return;
-  records=[];switchesByDay={};tasksByDay={};save(K.records,records);save(K.switches,switchesByDay);saveTasks();renderAll();renderTasks();toast('已清空');
+  openConfirm('确定清空全部打卡记录、切屏统计和核心任务吗？',function(){
+    openConfirm('再确认一次：清空后无法恢复（可先导出 JSON 备份）。',function(){
+      records=[];switchesByDay={};tasksByDay={};save(K.records,records);save(K.switches,switchesByDay);saveTasks();renderAll();renderTasks();toast('已清空');
+    });
+  });
 });
 
 /* ---------- 数字范围即时提示 ---------- */
@@ -646,6 +656,122 @@ function exportCard(){
 }
 $('deskReset').addEventListener('click',function(){if(desk3d)desk3d.resetView();toast('书桌视角已重置');});
 $('deskExport').addEventListener('click',exportCard);
+
+/* ---------- 退出 / 专注模式 / 弹窗 / Esc ---------- */
+function canFocusMode(){return (T.state==='running'||T.state==='paused')&&(!isPomo()||P.phase==='focus');}
+function syncFocusMode(){
+  var on=ui.wantFocusMode&&canFocusMode()&&!ui.exited&&$('donePanel').hidden&&$('confirmPanel').hidden;
+  $('focusMode').hidden=!on;
+  document.body.classList.toggle('in-focus-mode',on);
+  if($('btnFocusMode'))$('btnFocusMode').disabled=!canFocusMode();
+  if(!on)return;
+  $('fmTask').textContent=settings.task.trim()||'（未填写）';
+  $('fmTip').textContent=settings.tip.trim();
+  $('fmTags').textContent=settings.tags.length?settings.tags.join('、'):'（无）';
+  $('fmTime').textContent=fmt(T.remain);
+  $('fmState').textContent=$('timerState').textContent;
+  $('fmPause').textContent=T.state==='paused'?'继续':'暂停';
+  $('fmSwitches').textContent=String(T.switches);
+}
+function enterFocusMode(){
+  if(!canFocusMode()){toast('请先开始专注，再进入专注模式');return;}
+  ui.wantFocusMode=true;syncFocusMode();renderBanner();
+  if(!$('focusMode').hidden)$('btnFocusExit').focus();
+  toast('已进入专注模式');
+}
+function exitFocusMode(){
+  if(!ui.wantFocusMode&&$('focusMode').hidden)return;
+  ui.wantFocusMode=false;syncFocusMode();
+  toast('已退出专注模式，计时仍在继续');
+}
+function exitCurrentFocus(){
+  if(!canFocusMode()){toast('当前没有进行中的专注');return;}
+  resetQuiet();
+  toast('已退出当前专注，计时已停止');
+}
+function tryCloseTab(){try{window.close();}catch(e){}}
+function showExited(){
+  ui.exited=true;ui.wantFocusMode=false;
+  closeConfirm(false,true);
+  document.body.classList.add('is-exited');
+  $('exitedScreen').hidden=false;
+  syncFocusMode();renderBanner();
+  $('btnReenter').focus();
+  toast('已退出。浏览器未能关闭标签页，可重新进入');
+}
+function reenterApp(){
+  ui.exited=false;
+  document.body.classList.remove('is-exited');
+  $('exitedScreen').hidden=true;
+  renderTimer();renderBanner();
+  if(pending)showDone();
+  $('btnExit').focus();
+  toast('已重新进入，本地打卡数据仍在');
+}
+function exitApp(){
+  if(ui.exited){
+    tryCloseTab();
+    toast('仍无法关闭标签页，可点「重新进入」');
+    return;
+  }
+  tryCloseTab();
+  if(window.closed)return;
+  showExited();
+}
+function openConfirm(msg,onOk){
+  ui.confirmCb=onOk;
+  $('confirmMsg').textContent=msg;
+  $('confirmPanel').hidden=false;
+  syncFocusMode();
+  $('btnConfirmExit').focus();
+}
+function closeConfirm(ok,silent){
+  var cb=ui.confirmCb;ui.confirmCb=null;
+  $('confirmPanel').hidden=true;
+  syncFocusMode();
+  if(ok&&cb){cb();return;}
+  if(!silent)toast('已退出确认弹窗');
+}
+function topOverlay(){
+  if(!$('exitedScreen').hidden)return 'exited';
+  if(!$('confirmPanel').hidden)return 'confirm';
+  if(!$('donePanel').hidden)return 'done';
+  if(!$('focusMode').hidden)return 'focus';
+  return 'page';
+}
+function handleEsc(e){
+  if(e.key!=='Escape'||e.isComposing)return;
+  e.preventDefault();
+  var layer=topOverlay();
+  if(layer==='confirm'){closeConfirm(false);return;}
+  if(layer==='done'){dismissDone('已退出记录弹窗，这段未记入');return;}
+  if(layer==='focus'){exitFocusMode();return;}
+  if(layer==='exited'){toast('当前已退出，可点「重新进入」');return;}
+  if(canFocusMode()){exitCurrentFocus();return;}
+  var tag=e.target&&e.target.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+  exitApp();
+}
+$('btnExit').addEventListener('click',exitApp);
+$('btnExitedExit').addEventListener('click',exitApp);
+$('btnReenter').addEventListener('click',reenterApp);
+$('btnFocusMode').addEventListener('click',enterFocusMode);
+$('btnBannerFocus').addEventListener('click',enterFocusMode);
+$('btnBannerExit').addEventListener('click',exitCurrentFocus);
+$('btnFocusExit').addEventListener('click',exitFocusMode);
+$('btnFocusExitBottom').addEventListener('click',exitFocusMode);
+$('fmPause').addEventListener('click',pauseResume);
+$('btnConfirmExit').addEventListener('click',function(){closeConfirm(false);});
+$('btnConfirmCancel').addEventListener('click',function(){closeConfirm(false);});
+$('btnConfirmOk').addEventListener('click',function(){closeConfirm(true);});
+Array.prototype.forEach.call(document.querySelectorAll('[data-close]'),function(el){
+  el.addEventListener('click',function(){
+    var k=el.getAttribute('data-close');
+    if(k==='confirm')closeConfirm(false);
+    else if(k==='done')dismissDone('已退出记录弹窗，这段未记入');
+  });
+});
+document.addEventListener('keydown',handleEsc);
 
 syncCfg();renderTags();renderTimer();renderAll();renderTasks();syncView();initDesk();
 })();
