@@ -13,12 +13,15 @@
 <body>
 <header class="topbar">
   <h1>专注小工具</h1>
-  <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="切换昼夜模式" title="切换昼夜模式">
-    <span class="knob">
-      <svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="19.1" y2="19.1"/><line x1="4.9" y1="19.1" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="19.1" y2="4.9"/></g></svg>
-      <svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-    </span>
-  </button>
+  <div class="topbar-actions">
+    <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="切换昼夜模式" title="切换昼夜模式">
+      <span class="knob">
+        <svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="19.1" y2="19.1"/><line x1="4.9" y1="19.1" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="19.1" y2="4.9"/></g></svg>
+        <svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      </span>
+    </button>
+    <button type="button" id="btnExit" class="btn-exit" title="退出（Esc）">退出</button>
+  </div>
 </header>
 
 <div id="focusBanner" class="banner" hidden>
@@ -26,6 +29,10 @@
   <div class="banner-tip" id="bannerTip"></div>
   <div class="banner-tags">留意：<span id="bannerTags"></span></div>
   <div class="banner-switch">本次切屏 <strong id="sessionSwitches">0</strong> 次</div>
+  <div class="banner-actions">
+    <button type="button" id="btnBannerFocus" class="btn">专注模式</button>
+    <button type="button" id="btnBannerExit" class="btn-exit" title="退出专注（Esc）">退出</button>
+  </div>
 </div>
 
 <main class="grid">
@@ -94,17 +101,9 @@
       <button type="button" id="btnPause" class="btn" disabled>暂停</button>
       <button type="button" id="btnSkip" class="btn" disabled hidden>跳过</button>
       <button type="button" id="btnReset" class="btn" disabled>重置</button>
+      <button type="button" id="btnFocusMode" class="btn" disabled>专注模式</button>
     </div>
     <label class="switch-row"><input id="soundToggle" type="checkbox" checked> 结束时提示音</label>
-    <div id="donePanel" class="done" hidden>
-      <p>时间到了，这一段 <strong id="doneMin">0</strong> 分钟结束。</p>
-      <label class="switch-row"><input id="doneGoal" type="checkbox" checked> 这段没刷短视频、没玩游戏</label>
-      <input id="doneNote" type="text" maxlength="120" placeholder="备注（可不填）">
-      <div class="actions">
-        <button type="button" id="btnLog" class="btn primary">记入今日</button>
-        <button type="button" id="btnDismiss" class="btn">不记</button>
-      </div>
-    </div>
   </section>
 
   <section class="card" aria-labelledby="fTitle">
@@ -194,6 +193,68 @@
     </div>
   </section>
 </main>
+
+<div id="focusMode" class="focus-mode" hidden role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+  <div class="focus-mode-bar">
+    <h2 id="fmTitle">专注模式</h2>
+    <button type="button" id="btnFocusExit" class="btn-exit" title="退出专注模式（Esc）">退出</button>
+  </div>
+  <p class="fm-task">正在专注：<strong id="fmTask"></strong></p>
+  <div class="fm-time" id="fmTime">25:00</div>
+  <div class="fm-state" id="fmState">专注中</div>
+  <p class="fm-tip" id="fmTip"></p>
+  <p class="fm-tags">留意：<span id="fmTags"></span></p>
+  <p class="fm-switch">本次切屏 <strong id="fmSwitches">0</strong> 次</p>
+  <div class="actions">
+    <button type="button" id="fmPause" class="btn">暂停</button>
+    <button type="button" id="btnFocusExitBottom" class="btn-exit" title="退出专注模式（Esc）">退出</button>
+  </div>
+</div>
+
+<div id="donePanel" class="modal-root" hidden>
+  <div class="modal-backdrop" data-close="done"></div>
+  <div class="modal-card done" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+    <div class="modal-head">
+      <h2 id="doneTitle">本段结束</h2>
+      <button type="button" id="btnDoneExit" class="btn-exit" title="退出弹窗（Esc）">退出</button>
+    </div>
+    <p>时间到了，这一段 <strong id="doneMin">0</strong> 分钟结束。</p>
+    <label class="switch-row"><input id="doneGoal" type="checkbox" checked> 这段没刷短视频、没玩游戏</label>
+    <input id="doneNote" type="text" maxlength="120" placeholder="备注（可不填）">
+    <div class="actions">
+      <button type="button" id="btnLog" class="btn primary">记入今日</button>
+      <button type="button" id="btnDismiss" class="btn">不记</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmPanel" class="modal-root" hidden>
+  <div class="modal-backdrop" data-close="confirm"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-head">
+      <h2 id="confirmTitle">请确认</h2>
+      <button type="button" id="btnConfirmExit" class="btn-exit" title="退出弹窗（Esc）">退出</button>
+    </div>
+    <p id="confirmMsg"></p>
+    <div class="actions">
+      <button type="button" id="btnConfirmOk" class="btn danger">确定</button>
+      <button type="button" id="btnConfirmCancel" class="btn">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="exitedScreen" class="exited-screen" hidden>
+  <div class="exited-card" role="dialog" aria-modal="true" aria-labelledby="exitedTitle">
+    <div class="modal-head">
+      <h2 id="exitedTitle">已退出</h2>
+      <button type="button" id="btnExitedExit" class="btn-exit" title="再次尝试关闭（Esc）">退出</button>
+    </div>
+    <p>浏览器未能关闭此标签页。本地打卡数据仍保存在当前浏览器中，没有被清除。</p>
+    <div class="actions">
+      <button type="button" id="btnReenter" class="btn primary">重新进入</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
